@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HORUS EYE v2.0 - Block Diagram</title>
+    <script src="https://cdn.jsdelivr.net/npm/mermaid/dist/mermaid.min.js"></script>
+    <script>
+        mermaid.initialize({ startOnLoad: true, theme: 'default' });
+    </script>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background-color: #f4f4f9;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+        }
+        .container {
+            background-color: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+            max-width: 95vw;
+            overflow-x: auto;
+        }
+        h2 {
+            text-align: center;
+            color: #333;
+            margin-bottom: 20px;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>HORUS EYE v2.0 - System Block Diagram</h2>
+    <div class="mermaid">
+    graph TD
+        %% Styling
+        classDef input fill:#e1f5fe,stroke:#01579b,stroke-width:2px;
+        classDef core1 fill:#f3e5f5,stroke:#4a148c,stroke-width:2px;
+        classDef core0 fill:#e8f5e9,stroke:#1b5e20,stroke-width:2px;
+        classDef memory fill:#fff3e0,stroke:#e65100,stroke-width:2px,stroke-dasharray: 5 5;
+        classDef output fill:#ffebee,stroke:#b71c1c,stroke-width:2px;
+
+        %% INPUTS
+        subgraph Inputs ["Sensors & Inputs (Hardware)"]
+            direction TB
+            R_SKY(RCWL-0516 Sky):::input
+            R_LEFT(RCWL-0516 Left):::input
+            R_RIGHT(RCWL-0516 Right):::input
+            R_BACK(RCWL-0516 Back):::input
+            PIR(HC-SR501 PIR):::input
+            LM35(LM35 Temp Analog):::input
+            BMP180(BMP180 Pressure I2C):::input
+            WIFI_RX(WiFi Antenna Rx):::input
+        end
+
+        %% ESP32 SYSTEM
+        subgraph ESP32 ["ESP32 Dual-Core Architecture"]
+            direction TB
+            
+            %% CORE 1
+            subgraph Core1 ["Core 1 (Physical Sensing)"]
+                SensorTask[Sensor Task 100ms]:::core1
+                DetManager{Detection Manager}:::core1
+                StatusTask[Status Task 5s]:::core1
+            end
+
+            %% SHARED MEMORY
+            SensorMutex[(Sensor Cache Mutex)]:::memory
+            DeviceListMux[(MAC Device List Mux)]:::memory
+
+            %% CORE 0
+            subgraph Core0 ["Core 0 (Networking & Sniffing)"]
+                SnifferTask[WiFi Sniffer Task 50ms]:::core0
+                WebServerTask[Async Web Server & Socket]:::core0
+            end
+        end
+
+        %% OUTPUTS
+        subgraph Outputs ["Outputs & Actions"]
+            direction TB
+            WebUI[Web Dashboard JSON/WS]:::output
+            DeauthTx[WiFi Deauth Attack Tx]:::output
+            SerialMon[Serial Monitor 115200]:::output
+        end
+
+        %% DATA FLOW - SENSORS TO CORE 1
+        R_SKY --> SensorTask
+        R_LEFT --> SensorTask
+        R_RIGHT --> SensorTask
+        R_BACK --> SensorTask
+        PIR --> SensorTask
+        LM35 --> SensorTask
+        BMP180 --> SensorTask
+        
+        SensorTask --> DetManager
+        DetManager -- "Threat Analysis\nZone/Mode Logic" --> SensorMutex
+        
+        %% DATA FLOW - CORE 1 TO OUTPUTS
+        StatusTask -. "Reads" .-> SensorMutex
+        StatusTask --> SerialMon
+        DetManager -- "Threat Logs" --> SerialMon
+
+        %% DATA FLOW - SNIFFER TO CORE 0
+        WIFI_RX --> SnifferTask
+        SnifferTask -- "Logs MAC/RSSI" --> DeviceListMux
+        
+        %% DEAUTH ATTACK PATH
+        SnifferTask -- "Target Detected" --> DeauthTx
+
+        %% DATA FLOW - CORE 0 TO OUTPUTS
+        DeviceListMux -. "Reads" .-> WebServerTask
+        SensorMutex -. "Reads" .-> WebServerTask
+        WebServerTask <--> WebUI
+    </div>
+</div>
+
+</body>
+</html>
